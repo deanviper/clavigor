@@ -1,0 +1,19 @@
+name: Boosters tests
+
+on:
+  pull_request:
+    paths: ['boosters/**', 'holders/*.mjs', '.github/workflows/boosters*', '.github/workflows/holders.yml']
+  push:
+    branches: [main]
+    paths: ['boosters/**', 'holders/*.mjs', '.github/workflows/boosters*', '.github/workflows/holders.yml']
+
+permissions:
+  contents: read   # no secrets are used here
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - run: node --test boosters/boosters.test.mjs holders/holders.test.mjs

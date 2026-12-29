@@ -1,0 +1,55 @@
+name: Holder role
+
+on:
+  schedule:
+    - cron: '47 2 * * *'
+  push:   # a new holder file is applied as soon as it is uploaded (only shown, not applied, while switched off)
+    paths: ['holders/upload/*.csv']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show what would change
+        type: boolean
+        default: true
+      allow_large_change:
+        description: Approve this one run even if it changes many roles
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # only to save which roles were given, on the holders-data branch
+
+concurrency:
+  group: holders-data
+  cancel-in-progress: false
+
+jobs:
+  roles:
+    # Changing roles needs HOLDERS_ENABLED = "true". Uploads and manual dry runs work while it is still off.
+    if: (vars.HOLDERS_ENABLED == 'true' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATA_BRANCH: holders-data
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - run: bash boosters/data-branch.sh open
+      - name: Apply the list
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          FEED_URL: ${{ secrets.FEED_URL }}
+          FEED_SECRET: ${{ secrets.FEED_SECRET }}
+          FEED_KEY_ID: ${{ vars.FEED_KEY_ID }}
+          FEED_REQUIRE_SIGNATURE: ${{ vars.FEED_REQUIRE_SIGNATURE }}
+          GUILD_ID: ${{ vars.GUILD_ID }}
+          HOLDERS_ENABLED: ${{ vars.HOLDERS_ENABLED }}
+          DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run) || (github.event_name == 'push' && vars.HOLDERS_ENABLED != 'true') }}
+          ALLOW_LARGE_CHANGE: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_large_change }}
+          HOLDER_ROLE_ID: ${{ vars.HOLDER_ROLE_ID }}
+          HOLDER_MIN_AMOUNT: ${{ vars.HOLDER_MIN_AMOUNT }}
+          MAX_CHANGE_SHARE: ${{ vars.MAX_CHANGE_SHARE }}
+          DATA_DIR: data
+        run: node holders/run.mjs
+      - name: Remember what was given
+        if: ${{ !cancelled() && vars.HOLDERS_ENABLED == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: bash boosters/data-branch.sh save "holder roles $(date -u +%F)"

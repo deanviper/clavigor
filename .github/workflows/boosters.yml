@@ -1,0 +1,37 @@
+name: Boosters hourly
+
+on:
+  schedule:
+    # Away from the top of the hour (GitHub delays or drops jobs there).
+    - cron: '23 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write   # only to save the lists on the boosters-data branch
+
+concurrency:
+  group: boosters-data
+  cancel-in-progress: false
+
+jobs:
+  read:
+    # The on/off switch: repository variable BOOSTERS_ENABLED must be exactly "true".
+    if: vars.BOOSTERS_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - run: bash boosters/data-branch.sh open
+      - name: Read boosters and update the leaderboard
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          GUILD_ID: ${{ vars.GUILD_ID }}
+          LEADERBOARD_CHANNEL_ID: ${{ vars.LEADERBOARD_CHANNEL_ID }}
+          MAX_SLOTS: ${{ vars.MAX_SLOTS }}
+          COUNT_FROM: ${{ vars.COUNT_FROM }}
+          PAYOUT_DAY: ${{ vars.PAYOUT_DAY }}
+          DATA_DIR: data
+        run: node boosters/run.mjs
+      - name: Remember the count
+        if: ${{ !cancelled() }}   # also when only the leaderboard could not be updated
+        run: bash boosters/data-branch.sh save "boosters read $(date -u +%FT%H)"

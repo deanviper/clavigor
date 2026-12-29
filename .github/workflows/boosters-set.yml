@@ -1,0 +1,52 @@
+name: Boosters correct by hand
+
+on:
+  workflow_dispatch:
+    inputs:
+      member_id:
+        description: Member's Discord ID (the long number)
+        required: true
+        type: string
+      app_username:
+        description: Their app username
+        required: false
+        type: string
+      boosts:
+        description: Correct the number of boosts on their list line (0-30)
+        required: false
+        type: string
+      month:
+        description: Month of that line, YYYY-MM. Empty means the newest
+        required: false
+        type: string
+      remove_one_boost:
+        description: They dropped one boost and the bot could not tell whose it was
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: boosters-data
+  cancel-in-progress: false
+
+jobs:
+  set:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - run: bash boosters/data-branch.sh open
+      - name: Save the correction
+        env:   # typed values are passed as variables, never pasted into a command
+          MEMBER_ID: ${{ inputs.member_id }}
+          APP_USERNAME: ${{ inputs.app_username }}
+          BOOSTS: ${{ inputs.boosts }}
+          MONTH: ${{ inputs.month }}
+          REMOVE_ONE: ${{ inputs.remove_one_boost }}
+          DATA_DIR: data
+        run: node boosters/set.mjs
+      - run: bash boosters/data-branch.sh save "correction by $GITHUB_ACTOR"
